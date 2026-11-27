@@ -167,3 +167,13 @@ Logs are structured JSON and include a `run_id`. The warehouse keeps a `loaded_o
 
 Before publishing, replace the author name, add a diagram screenshot from this README, and deploy the API to a public URL. Include a short screen recording of `/docs`, S3 object partitions, a dbt lineage graph, and a dashboard built from `mart_weather_flight_impact`.
 
+
+### Aircraft feed fallback
+
+If OpenSky cannot be reached, the explorer requests a fresh, bounded aircraft
+snapshot from [adsb.lol](https://www.adsb.lol/docs/open-data/api). It uses the same
+100 km radius and position-age validation and explicitly displays the active
+provider. Aircraft snapshots from adsb.lol are attributed to its contributors
+under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/); that attribution
+and license URL are also included in JSON exports. This is another real feed,
+not a sample-data fallback. Both providers have quotas and can be unavailable.

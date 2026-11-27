@@ -40,3 +40,11 @@ export function normalizeWeather(raw,airport,now=new Date()){
  return {airport:airport.icao,current,hours,condition:condition(current.code),classification:classify(current)};
 }
 export function summarize(flights,weather,thresholds){const airborne=flights.filter(f=>!f.onGround);const flag=classify(weather,thresholds);return {airborne:airborne.length,onGround:flights.length-airborne.length,flagged:flag.level==='unknown'?null:flag.level==='flagged'?airborne.length:0,classification:flag};}
+
+// adsb.lol uses readsb fields: feet, knots, ft/min; its response `now` is milliseconds.
+export function normalizeAdsb(raw,airport){
+ if(!Number.isFinite(raw?.now)||raw.now<=0||!Array.isArray(raw.ac))throw new Error('Invalid alternate aircraft feed');
+ const epoch=raw.now/1000;
+ const states=raw.ac.map(a=>[a.hex,a.flight,'Unknown',Number.isFinite(a.seen_pos)&&a.seen_pos>=0?epoch-a.seen_pos:null,epoch,a.lon,a.lat,Number.isFinite(a.alt_baro)?a.alt_baro/3.28084:null,a.alt_baro==='ground',Number.isFinite(a.gs)?a.gs/1.94384:null,a.track,Number.isFinite(a.baro_rate)?a.baro_rate*.00508:null,null,null,null,false,0]);
+ return {...normalizeFlights({time:epoch,states},airport),provider:'adsb.lol',license:'ODbL 1.0',licenseUrl:'https://opendatacommons.org/licenses/odbl/1-0/',attribution:'Aircraft data © adsb.lol contributors',fallback:true};
+}

@@ -14,8 +14,8 @@ function setFreshness(){
  if(!data)return;
  const flightAge=data.airspace?Math.max(0,Math.round((Date.now()-Date.parse(data.airspace.sourceAt))/60000)):null;
  const weatherAge=weather()?Math.max(0,Math.round((Date.now()-Date.parse(weather().current.time))/60000)):null;
- $('#status').textContent=`${failed?'Refresh unavailable · last loaded snapshot':data.issues.length?'Partial feed available':'Sources connected'} · aircraft ${flightAge===null?'unavailable':`${flightAge} min old`} · weather ${weatherAge===null?'unavailable':`${weatherAge} min old`}`;
- $('#flight-age').textContent=flightAge===null?'Aircraft feed unavailable':`${flightAge} min old · ${data.airport.zone}`;
+ $('#status').textContent=`${failed?'Refresh unavailable · last loaded snapshot':data.issues.length?'Partial feed available':'Sources connected'} · ${data.airspace?.provider||'aircraft'} ${flightAge===null?'unavailable':`${flightAge} min old`} · weather ${weatherAge===null?'unavailable':`${weatherAge} min old`}`;
+ $('#flight-age').textContent=flightAge===null?'Aircraft feed unavailable':`${flightAge} min old · ${data.airspace.provider} · ${data.airport.zone}`;
  if(!failed&&!data.issues.length&&(flightAge>20||weatherAge>120))showNotice('One source timestamp is older than expected. Treat this as an older snapshot, not a fresh live reading.');
 }
 function render(){

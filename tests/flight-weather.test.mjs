@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {AIRPORTS,distanceKm,normalizeFlights,normalizeWeather,classify,summarize} from '../lib/flight-weather/model.mjs';
+import {AIRPORTS,distanceKm,normalizeFlights,normalizeAdsb,normalizeWeather,classify,summarize} from '../lib/flight-weather/model.mjs';
 import {buildDashboard} from '../lib/flight-weather/service.mjs';
 import handler from '../api/flight-weather.mjs';
 const now=new Date('2026-11-27T12:00:00Z'),epoch=now.getTime()/1000,airport=AIRPORTS[0];
@@ -17,3 +17,12 @@ test('flight outage preserves weather and never fabricates an aircraft count',as
 test('weather outage preserves aircraft with unknown exposure',async()=>{const fetcher=async url=>url.includes('open-meteo')?{ok:false,status:503}:{ok:true,json:async()=>({time:epoch,states:[state()]})};const d=await buildDashboard('KDFW',{fetcher,now});assert.equal(d.weather,null);assert.equal(d.summary.airborne,1);assert.equal(d.summary.flagged,null);});
 test('both failed feeds reject, unsupported airports reject before fetching',async()=>{await assert.rejects(buildDashboard('KDFW',{fetcher:async()=>({ok:false,status:503}),now}));await assert.rejects(buildDashboard('NOPE',{fetcher:()=>{throw new Error('Should not fetch');},now}),/Unsupported/);});
 test('API rejects arbitrary regions and write methods',async()=>{const res={code:200,status(c){this.code=c;return this;},json(x){this.body=x;return this;},setHeader(){}};await handler({method:'GET',url:'/api/flight-weather?airport=https://example.com'},res);assert.equal(res.code,400);await handler({method:'POST',url:'/api/flight-weather'},res);assert.equal(res.code,405);});
+
+test('alternate aircraft feed preserves native units and filters stale positions',()=>{
+ const raw={now:epoch*1000,ac:[{hex:'abc123',flight:'ALT123 ',lat:airport.lat,lon:airport.lon,seen_pos:5,alt_baro:5100,gs:119.1,track:60,baro_rate:1000},{hex:'bad',lat:airport.lat,lon:airport.lon,seen_pos:121},{hex:'missing',lat:airport.lat,lon:airport.lon}]};
+ const d=normalizeAdsb(raw,airport);assert.equal(d.flights.length,1);assert.equal(d.flights[0].altitudeFt,5100);assert.equal(d.flights[0].speedKnots,119);assert.equal(d.provider,'adsb.lol');assert.equal(d.license,'ODbL 1.0');assert.equal(d.excluded,2);
+});
+test('live alternate feed is used and attributed when OpenSky fails',async()=>{
+ const fetcher=async url=>url.includes('opensky')?{ok:false,status:503}:url.includes('adsb.lol')?{ok:true,json:async()=>({now:epoch*1000,ac:[{hex:'abc123',lat:airport.lat,lon:airport.lon,seen_pos:2,alt_baro:5000}]})}:{ok:true,json:async()=>AIRPORTS.map(a=>weather(a))};
+ const d=await buildDashboard('KDFW',{fetcher,now});assert.equal(d.airspace.provider,'adsb.lol');assert.equal(d.airspace.flights.length,1);assert.equal(d.issues.length,0);assert.match(d.sources[0].detail,/ODbL/);
+});
