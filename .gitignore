@@ -13,3 +13,7 @@ dbt_packages/
 dbt/logs/
 dbt/.user.yml
 *.duckdb
+
+node_modules/
+.vercel/
+.DS_Store

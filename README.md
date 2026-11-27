@@ -1,11 +1,84 @@
 # Flight & Weather Data Lakehouse
 
-A portfolio-ready, production-shaped data pipeline that correlates near-real-time OpenSky flight state vectors with Open-Meteo weather observations. It follows the same lake → warehouse → transformation → serving pattern used in travel and logistics data platforms.
+A portfolio-ready, production-shaped data pipeline that correlates near-real-time OpenSky flight state vectors with Open-Meteo model-based weather. It follows the same lake → warehouse → transformation → serving pattern used in travel and logistics data platforms.
 
 ```text
 OpenSky + Open-Meteo → immutable JSON lake (local/S3) → DuckDB/BigQuery raw tables
      → dbt staging + marts → FastAPI analytics endpoints
 ```
+
+## Interactive live explorer
+
+**Open the project:** <https://sutirthsamudrala.vercel.app/flight-weather/>
+
+A responsive graphite/red dashboard with a clickable aircraft radar, five airport
+views (DFW, JFK, ORD, LAX, ATL), searchable aircraft table, a 24-hour forecast
+scrubber, weather comparisons, adjustable weather flags, and a JSON export.
+The portfolio’s Flight & Weather card links directly to this page.
+
+### Run the web app
+
+Requires Node.js 22+, no npm dependencies or API keys:
+
+```sh
+npm run dev
+# Open http://127.0.0.1:3000/flight-weather/
+npm run check
+npm test
+```
+
+`dist/flight-weather/` contains the frontend, `lib/flight-weather/` the shared
+validation/model and provider adapters, and `api/flight-weather.mjs` the Vercel
+handler. `server.mjs` runs both the static page and live API locally. The Python
+lakehouse below remains a separate pipeline; the public page does not imply
+S3, BigQuery, dbt or FastAPI are deployed behind the explorer.
+
+### Data, freshness and limitations
+
+- **OpenSky Network:** aircraft state vectors within 100 km of the selected
+  airport, filtered by position timestamp (within two minutes of the provider
+  snapshot). Invalid/missing coordinates and duplicate aircraft IDs are removed.
+  Altitude is converted from meters to feet; speed from m/s to knots.
+- **Open-Meteo:** model-based current conditions and 24 hourly forecast entries
+  at airport coordinates; not station METAR observations. Weather is attributed
+  to Open-Meteo under CC BY 4.0. Times display in each airport’s timezone.
+- Visible pages poll every five minutes. Server instances cache weather for five
+  minutes and aircraft for ten; Vercel can cache a successful response one extra
+  minute. Caches are per instance, not a persistent global quota store. Anonymous
+  OpenSky access is quota-limited and may temporarily be unavailable.
+- Source timestamps are visible. Partial failures retain the independent feed;
+  missing aircraft are **unknown**, never zero or synthetic demo records.
+- The exposure proxy counts nearby airborne aircraft when airport weather meets
+  the adjustable rule (default wind ≥30 km/h, precipitation ≥0.1 mm, or severe
+  weather code). It does not establish delays, weather at flight altitude,
+  destination airports or operational flight safety. Coverage is incomplete.
+- The original Python `bootstrap-demo` is synthetic and is **never used** by the
+  public explorer.
+
+Provider documentation: [OpenSky REST API](https://openskynetwork.github.io/opensky-api/rest.html)
+and [Open-Meteo Forecast API](https://open-meteo.com/en/docs).
+
+### Publish updates through the portfolio
+
+This repository stores the canonical explorer source. After editing it:
+
+```sh
+python3 scripts/sync_portfolio.py ../website
+cd ../website
+npm run check
+npm test
+git add dist/flight-weather lib/flight-weather api/flight-weather.mjs tests/flight-weather.test.mjs
+git commit -m "Update Flight & Weather explorer"
+git push
+```
+
+The existing Vercel project deploys the **portfolio** repository. Commit and push
+this repository too to preserve the canonical source; pushing here alone does not
+update the portfolio. Initial routing and the portfolio project-card link are
+already configured. `vercel.json` also supports a separate standalone deployment
+if desired, but no additional hosting is required.
+
+---
 
 ## What is included
 
@@ -28,7 +101,7 @@ make dbt-run             # optional: builds analytical dbt models
 make api
 ```
 
-Open `http://localhost:8000/docs`. The default configuration writes to `data/lake` and `data/warehouse/flight_weather.duckdb`, so no cloud account is necessary for a demo. Anonymous OpenSky access is rate limited; add credentials to `.env` for more reliable polling.
+Open `http://localhost:8000/docs`. The default configuration writes to `data/lake` and `data/warehouse/flight_weather.duckdb`, so no cloud account is necessary for a demo. Anonymous OpenSky access is rate limited. The legacy Python client’s username/password support is separate from the anonymous web adapter; modern authenticated OpenSky access requires an OAuth client-credentials integration.
 
 ## Commands
 

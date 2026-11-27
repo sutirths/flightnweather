@@ -1,0 +1,14 @@
+{
+  "name": "flight-weather-explorer",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "check": "node --check server.mjs && node --check api/flight-weather.mjs && node --check lib/flight-weather/model.mjs && node --check lib/flight-weather/service.mjs && node --check dist/flight-weather/app.mjs",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

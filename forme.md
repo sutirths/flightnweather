@@ -1,3 +1,5 @@
+> The live interactive web explorer is documented in README.md. It runs with Node.js independently of the Python pipeline described below.
+
 # Flight & Weather Data Lakehouse — Interview Guide
 
 ## 30-second introduction
