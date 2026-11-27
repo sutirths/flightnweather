@@ -6,7 +6,10 @@
   "outputDirectory": "dist",
   "functions": {
     "api/flight-weather.mjs": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "regions": [
+        "fra1"
+      ]
     }
   },
   "rewrites": [
