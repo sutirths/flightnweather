@@ -26,3 +26,11 @@ test('live alternate feed is used and attributed when OpenSky fails',async()=>{
  const fetcher=async url=>url.includes('opensky')?{ok:false,status:503}:url.includes('adsb.lol')?{ok:true,json:async()=>({now:epoch*1000,ac:[{hex:'abc123',lat:airport.lat,lon:airport.lon,seen_pos:2,alt_baro:5000}]})}:{ok:true,json:async()=>AIRPORTS.map(a=>weather(a))};
  const d=await buildDashboard('KDFW',{fetcher,now});assert.equal(d.airspace.provider,'adsb.lol');assert.equal(d.airspace.flights.length,1);assert.equal(d.issues.length,0);assert.match(d.sources[0].detail,/ODbL/);
 });
+
+test('missing or nonfinite weather never produces a clear flag',()=>{
+ for(const weather of [{},{wind:undefined,precipitation:0},{wind:NaN,precipitation:0},{wind:10,precipitation:Infinity}])assert.equal(classify(weather).level,'unknown');
+});
+test('stale primary provider snapshot triggers a fresh alternate feed',async()=>{
+ const fetcher=async url=>url.includes('opensky')?{ok:true,json:async()=>({time:epoch-3600,states:[]})}:url.includes('adsb.lol')?{ok:true,json:async()=>({now:epoch*1000,ac:[]})}:{ok:true,json:async()=>AIRPORTS.map(a=>weather(a))};
+ const d=await buildDashboard('KDFW',{fetcher,now});assert.equal(d.airspace.provider,'adsb.lol');assert.equal(d.issues.length,0);
+});

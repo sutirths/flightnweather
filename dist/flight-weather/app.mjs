@@ -3,15 +3,17 @@ const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const value=(v,d=0)=>v===null||v===undefined?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:d});
 const glyph=c=>c===0?'☀':c>=95?'ϟ':c>=51&&c<=67||c>=80&&c<=82?'☂':'☁';
-let airport='KDFW',data=null,selected=null,request=0,controller=null,failed=false;
+const airportFromUrl=()=>{const code=new URL(location.href).searchParams.get('airport');return AIRPORTS.some(a=>a.icao===code)?code:'KDFW';};
+let airport=airportFromUrl(),data=null,selected=null,request=0,controller=null,failed=false,pendingAirport=null;
+function syncUrl(mode='replace'){const url=new URL(location.href);url.searchParams.set('airport',airport);history[mode==='push'?'pushState':'replaceState']({},'',url);}
 function localTime(s,opts={hour:'numeric',minute:'2-digit'}){return s?new Intl.DateTimeFormat(undefined,{...opts,timeZone:data?.airport.zone||'America/Chicago'}).format(new Date(s)):'—';}
 function thresholds(){return {wind:Number($('#wind-threshold').value),rain:Number($('#rain-threshold').value)};}
 function weather(){return data?.weather?.airports.find(w=>w.airport===airport)||null;}
-function visibleFlights(){return(data?.airspace?.flights||[]).filter(f=>!$('#airborne-only').checked||!f.onGround);}
-function selectAirportButtons(){$$('[data-airport]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.airport===airport)));}
+function visibleFlights(){const q=$('#search').value.trim().toLowerCase();return(data?.airspace?.flights||[]).filter(f=>(!$('#airborne-only').checked||!f.onGround)&&`${f.callsign} ${f.id}`.toLowerCase().includes(q));}
+function selectAirportButtons(){$$('[data-airport]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.airport===airport));b.toggleAttribute('data-loading',b.dataset.airport===pendingAirport);});}
 function showNotice(message){$('#notice').textContent=message;$('#notice').hidden=!message;}
 function setFreshness(){
- if(!data)return;
+ if(!data||pendingAirport)return;
  const flightAge=data.airspace?Math.max(0,Math.round((Date.now()-Date.parse(data.airspace.sourceAt))/60000)):null;
  const weatherAge=weather()?Math.max(0,Math.round((Date.now()-Date.parse(weather().current.time))/60000)):null;
  $('#status').textContent=`${failed?'Refresh unavailable · last loaded snapshot':data.issues.length?'Partial feed available':'Sources connected'} · ${data.airspace?.provider||'aircraft'} ${flightAge===null?'unavailable':`${flightAge} min old`} · weather ${weatherAge===null?'unavailable':`${weatherAge} min old`}`;
@@ -36,16 +38,16 @@ function renderWeather(){
  $('#flight-time').textContent=data.airspace?localTime(data.airspace.sourceAt):'—';
 }
 function renderAircraft(){
- const list=visibleFlights(),q=$('#search').value.trim().toLowerCase();
+ const list=visibleFlights();
  if(selected&&!list.some(f=>f.id===selected))selected=null;
  const markers=list.map(f=>{
   const x=340+(f.lon-data.airport.lon)*111.2*Math.cos(data.airport.lat*Math.PI/180)*2.2,y=260-(f.lat-data.airport.lat)*111.2*2.2;
-  return `<g class="plane ${f.onGround?'ground':''} ${selected===f.id?'selected':''}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${f.heading||0})" tabindex="0" role="button" aria-label="Inspect ${esc(f.callsign)}" data-flight="${esc(f.id)}"><title>${esc(f.callsign)} · ${value(f.altitudeFt)} ft · ${value(f.speedKnots)} kt</title><path d="M0 -8L2 -2L8 2L8 4L2 2L1 6L4 8L4 9L0 8L-4 9L-4 8L-1 6L-2 2L-8 4L-8 2L-2 -2Z"/></g>`;
+  return `<g class="plane ${f.onGround?'ground':''} ${selected===f.id?'selected':''}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${f.heading||0})" tabindex="0" role="button" aria-pressed="${selected===f.id}" aria-label="Inspect ${esc(f.callsign)}" data-flight="${esc(f.id)}"><title>${esc(f.callsign)} · ${value(f.altitudeFt)} ft · ${value(f.speedKnots)} kt</title><circle class="plane-hit" r="14"/><path d="M0 -8L2 -2L8 2L8 4L2 2L1 6L4 8L4 9L0 8L-4 9L-4 8L-1 6L-2 2L-8 4L-8 2L-2 -2Z"/></g>`;
  }).join('');
  $('#aircraft-markers').innerHTML=markers;$('#radar-empty').hidden=!!list.length;
  $('#radar-empty').textContent=data.airspace?'No aircraft match this view in the provider snapshot.':'Aircraft feed unavailable. Weather remains independently available.';
- const filtered=list.filter(f=>`${f.callsign} ${f.id}`.toLowerCase().includes(q));
- $('#traffic').innerHTML=filtered.map(f=>`<tr class="${selected===f.id?'selected':''}"><td><button data-flight="${esc(f.id)}">${esc(f.callsign)}<small>${esc(f.id.toUpperCase())}</small></button></td><td>${value(f.altitudeFt)} ft</td><td>${value(f.speedKnots)} kt</td><td>${value(f.distanceKm,1)} km</td><td>${f.onGround?'Ground':f.verticalRate>1?'Climbing':f.verticalRate< -1?'Descending':'Airborne'}</td></tr>`).join('')||`<tr><td colspan="5">${data.airspace?'No aircraft match your filters.':'Aircraft feed unavailable. No synthetic flight records are shown.'}</td></tr>`;
+ const filtered=list;
+ $('#traffic').innerHTML=filtered.map(f=>`<tr class="${selected===f.id?'selected':''}"><td><button aria-pressed="${selected===f.id}" data-flight="${esc(f.id)}">${esc(f.callsign)}<small>${esc(f.id.toUpperCase())}</small></button></td><td>${value(f.altitudeFt)} ft</td><td>${value(f.speedKnots)} kt</td><td>${value(f.distanceKm,1)} km</td><td>${f.onGround?'Ground':f.verticalRate>1?'Climbing':f.verticalRate< -1?'Descending':'Airborne'}</td></tr>`).join('')||`<tr><td colspan="5">${data.airspace?'No aircraft match your filters.':'Aircraft feed unavailable. No synthetic flight records are shown.'}</td></tr>`;
  $('#traffic-summary').textContent=data.airspace?`${filtered.length} shown · ${data.airspace.flights.length} within 100 km · ${data.airspace.excluded} stale/invalid positions excluded`:'Awaiting aircraft feed';
  renderSelected();
 }
@@ -76,21 +78,27 @@ function renderForecast(){
  $('#timeline-start').textContent=localTime(hours[0].time,{hour:'numeric'});$('#timeline-end').textContent=localTime(hours.at(-1).time,{hour:'numeric'});
  $('#forecast-note').textContent=`Forecast precipitation: ${value(hour.precipitation,1)} mm. Visibility: ${hour.visibility===null?'unavailable':value(hour.visibility/1000,1)+' km'}. Forecast weather only; aircraft positions remain the current snapshot.`;
 }
-async function load(next=airport){
+async function load(next=airport,{historyMode='replace'}={}){
  if(document.hidden)return;
- const id=++request;controller?.abort();const active=new AbortController();controller=active;const timeout=setTimeout(()=>active.abort(),45000);
- airport=next;selectAirportButtons();$('#refresh').disabled=true;$('#status').textContent=`Loading ${next.slice(1)} airspace and weather…`;
- try{const r=await fetch('/api/flight-weather?airport='+encodeURIComponent(next),{signal:active.signal,cache:'no-cache'});if(!r.ok)throw new Error('Feed unavailable');const d=await r.json();if(!d.airport||!Array.isArray(d.issues))throw new Error('Invalid response');if(id!==request)return;data=d;airport=d.airport.icao;failed=false;selected=null;showNotice(d.issues.map(i=>i.message).join(' '));render();}
- catch(e){if(id!==request)return;failed=true;if(data){airport=data.airport.icao;selectAirportButtons();setFreshness();}else{$('#status').textContent='Live providers unavailable';$('#radar-empty').textContent='No live snapshot available. Please retry.';$('#traffic').innerHTML='<tr><td colspan="5">Live feed unavailable.</td></tr>';}
- showNotice(data?`Could not refresh ${next.slice(1)}. Showing the last loaded ${data.airport.iata} snapshot. We’ll retry automatically.`:'The live providers could not be reached. No demo data is substituted. Please try Refresh feeds.');}
- finally{clearTimeout(timeout);if(id===request)$('#refresh').disabled=false;}
+ const id=++request;controller?.abort();const active=new AbortController();controller=active;const timeout=setTimeout(()=>active.abort(),30000);
+ pendingAirport=next;selectAirportButtons();$('#explorer').setAttribute('aria-busy','true');$('#refresh').disabled=true;$('#status').textContent=`Loading ${next.slice(1)} airspace and weather…${data?' Current view stays on '+airport.slice(1)+'.':''}`;
+ try{
+  const r=await fetch('/api/flight-weather?airport='+encodeURIComponent(next),{signal:active.signal,cache:'no-cache'});if(!r.ok)throw new Error('Feed unavailable');
+  const d=await r.json();if(d.airport?.icao!==next||!Array.isArray(d.issues)||(!d.airspace&&!d.weather))throw new Error('Invalid response');if(id!==request)return;
+  const changed=airport!==next;data=d;airport=d.airport.icao;pendingAirport=null;failed=false;if(changed){selected=null;$('#hour-slider').value=0;$('#search').value='';}
+  syncUrl(historyMode);showNotice(d.issues.map(i=>i.message).join(' '));render();
+ }catch(e){
+  if(id!==request)return;pendingAirport=null;failed=true;selectAirportButtons();
+  if(data){syncUrl();setFreshness();}else{$('#status').textContent='Live providers unavailable';$('#radar-empty').textContent='No live snapshot available. Please retry.';$('#traffic').innerHTML='<tr><td colspan="5">Live feed unavailable.</td></tr>';}
+  showNotice(data?`Could not refresh ${next.slice(1)}. Showing the last loaded ${data.airport.iata} snapshot. We’ll retry automatically.`:'The live providers could not be reached. No demo data is substituted. Please try Refresh feeds.');
+ }finally{clearTimeout(timeout);if(id===request){$('#refresh').disabled=false;$('#explorer').setAttribute('aria-busy','false');}}
 }
-$$('[data-airport]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.airport!==airport)load(b.dataset.airport);}));
-$('#airport-weather').addEventListener('click',e=>{const b=e.target.closest('[data-network]');if(b){load(b.dataset.network);$('#explorer').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}});
-function pick(e){const b=e.target.closest('[data-flight]');if(b){selected=b.dataset.flight;renderAircraft();}}
-$('#radar').addEventListener('click',pick);$('#radar').addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();pick(e);}});$('#traffic').addEventListener('click',pick);
+$$('[data-airport]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.airport!==airport||pendingAirport)load(b.dataset.airport,{historyMode:'push'});}));
+$('#airport-weather').addEventListener('click',e=>{const b=e.target.closest('[data-network]');if(b){load(b.dataset.network,{historyMode:'push'});$('#explorer').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}});
+function pick(e){const b=e.target.closest('[data-flight]');if(!b)return;selected=b.dataset.flight;$$('[data-flight]').forEach(el=>{const active=el.dataset.flight===selected;el.setAttribute('aria-pressed',String(active));(el.closest('tr')||el).classList.toggle('selected',active);});renderSelected();}
+$('#radar').addEventListener('click',pick);$('#radar').addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.closest('[data-flight]')){e.preventDefault();pick(e);}});$('#traffic').addEventListener('click',pick);
 $('#airborne-only').addEventListener('change',()=>{if(data)renderAircraft();});$('#search').addEventListener('input',()=>{if(data)renderAircraft();});$('#hour-slider').addEventListener('input',renderForecast);
 function updateThresholds(){$('#wind-threshold-value').value=thresholds().wind+' km/h';$('#rain-threshold-value').value=thresholds().rain.toFixed(1)+' mm';if(data){renderWeather();renderNetwork();}}
 $('#wind-threshold').addEventListener('input',updateThresholds);$('#rain-threshold').addEventListener('input',updateThresholds);$('#reset-thresholds').addEventListener('click',()=>{$('#wind-threshold').value=30;$('#rain-threshold').value=.1;updateThresholds();});
-$('#refresh').addEventListener('click',()=>load());$('#download').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({...data,explorationThresholds:thresholds()},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`flight-weather-${airport}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
-setInterval(()=>load(),300000);setInterval(setFreshness,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load();});load();
+$('#refresh').addEventListener('click',()=>load());$('#download').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({...data,explorationThresholds:thresholds(),summary:data.airspace?summarize(data.airspace.flights,weather()?.current,thresholds()):null},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`flight-weather-${airport}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+setInterval(()=>{if(!pendingAirport)load();},300000);setInterval(setFreshness,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!pendingAirport)load();});window.addEventListener('popstate',()=>load(airportFromUrl()));$('#airport-label').textContent=airport.slice(1);selectAirportButtons();load();

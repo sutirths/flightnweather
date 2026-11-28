@@ -177,3 +177,15 @@ provider. Aircraft snapshots from adsb.lol are attributed to its contributors
 under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/); that attribution
 and license URL are also included in JSON exports. This is another real feed,
 not a sample-data fallback. Both providers have quotas and can be unavailable.
+
+### Explorer interaction updates
+
+Airport selections now produce shareable URLs such as `/flight-weather/?airport=KORD`
+and support browser back/forward navigation. While another airport loads, the
+current airport and its weather remain consistent. Searching filters both the
+radar and table; selecting an aircraft preserves keyboard focus. JSON downloads
+recalculate the exposure summary using the selected weather thresholds.
+
+Aircraft requests allow five seconds for OpenSky before trying the alternate
+feed (ten seconds); snapshots older than twenty minutes or unexpectedly in the
+future trigger fallback. Missing weather values remain unknown.
