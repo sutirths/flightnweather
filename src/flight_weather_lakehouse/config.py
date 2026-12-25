@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     opensky_password: str | None = None
     opensky_bbox: str = "-125.0,24.0,-66.0,49.0"
     weather_api_url: str = "https://api.open-meteo.com/v1/forecast"
+    kafka_bootstrap_servers: str = "localhost:9092"
+    redis_url: str | None = None
+    cache_ttl_seconds: int = Field(default=60, ge=1)
 
     @field_validator("lake_provider")
     @classmethod
