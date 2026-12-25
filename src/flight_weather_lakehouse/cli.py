@@ -24,9 +24,23 @@ def main() -> None:
     pipeline_parser = subparsers.add_parser("pipeline")
     pipeline_parser.add_argument("--once", action="store_true")
     subparsers.add_parser("bootstrap-demo")
+    subparsers.add_parser("publish")
+    subparsers.add_parser("consume")
     args = parser.parse_args()
     pipeline = build_pipeline()
-    if args.command == "ingest":
+    if args.command == "publish":
+        from confluent_kafka import Producer
+
+        from .streaming import publish_once
+
+        producer = Producer({"bootstrap.servers": pipeline.settings.kafka_bootstrap_servers,
+                             "enable.idempotence": True})
+        print(json.dumps({"published": asyncio.run(publish_once(pipeline.settings, producer))}))
+    elif args.command == "consume":
+        from .streaming import consume_forever
+
+        consume_forever(pipeline.settings, pipeline.lake)
+    elif args.command == "ingest":
         print(json.dumps(asyncio.run(pipeline.ingest())))
     elif args.command == "load":
         print(json.dumps(pipeline.load()))

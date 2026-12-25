@@ -1,0 +1,22 @@
+services:
+  kafka:
+    image: redpandadata/redpanda:v24.3.11
+    command: ["redpanda", "start", "--mode", "dev-container", "--smp", "1", "--memory", "1G", "--overprovisioned", "--kafka-addr", "internal://0.0.0.0:9092,external://0.0.0.0:19092", "--advertise-kafka-addr", "internal://kafka:9092,external://localhost:19092"]
+    ports: ["19092:19092"]
+    volumes: ["kafka-data:/var/lib/redpanda/data"]
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:6379:6379"]
+  consumer:
+    build:
+      context: .
+      dockerfile: Dockerfile.streaming
+    command: flight-weather consume
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      LOCAL_LAKE_PATH: /app/data/lake
+    volumes: ["./data:/app/data"]
+    depends_on: [kafka]
+    restart: on-failure
+volumes:
+  kafka-data:

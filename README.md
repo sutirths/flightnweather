@@ -1,5 +1,7 @@
 # Flight & Weather Data Lakehouse
 
+For the optional Kafka, Spark, Airflow, Redis, MLflow, Prometheus/Grafana and ECS additions, including setup and current limitations, see [UPGRADE.md](UPGRADE.md).
+
 A portfolio-ready, production-shaped data pipeline that correlates near-real-time OpenSky flight state vectors with Open-Meteo model-based weather. It follows the same lake → warehouse → transformation → serving pattern used in travel and logistics data platforms.
 
 ```text
